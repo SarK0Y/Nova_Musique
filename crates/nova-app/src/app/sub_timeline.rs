@@ -31,6 +31,20 @@ impl Ctrl {
             .map(|name| media.with_file_name(format!("{name}.ctrl")))
     }
 
+    /// Shift+R fills a missing start with 0 and a missing end with the file's
+    /// duration, leaving marks the user already placed alone.
+    pub(super) fn fill_defaults(&mut self, eof: Option<f64>) {
+        if self.jo.is_empty() {
+            self.jo.push(0.0);
+        }
+        if let Some(eof) = eof {
+            if self.gut.is_empty() && eof > 0.0 {
+                self.gut.push(eof);
+            }
+        }
+        self.normalize();
+    }
+
     pub(super) fn normalize(&mut self) {
         self.jo
             .sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -212,8 +226,10 @@ impl NovaApp {
         self.toast("gut mark added".to_string());
     }
 
-    /// Toggle repeat flag and save the ctrl.
-    pub(super) fn ctrl_toggle_repeat(&mut self) {
+    /// Toggle repeat flag and save the ctrl. An unset start becomes the
+    /// beginning of the file and an unset end becomes its EOF, so repeat works
+    /// over the whole file without any marks first.
+    pub(super) fn ctrl_toggle_repeat(&mut self, eof: Option<f64>) {
         let path = self.ctrl_media_path().or_else(|| {
             self.engine.current_track(&self.library).map(|t| t.path.clone())
         });
@@ -241,6 +257,7 @@ impl NovaApp {
         }
 
         let repeat = if let Some(ctrl) = self.active_ctrl.as_mut() {
+            ctrl.fill_defaults(eof);
             ctrl.repeat = !ctrl.repeat;
             ctrl.repeat
         } else {

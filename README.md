@@ -439,6 +439,8 @@ until you have zoomed in — the same as SMPlayer's default, where its
 `allow_video_movement` preference is off. Dragging the picture does the same
 thing by hand: it is only offered once there is somewhere left to pan to, and the
 picker is told about it so its buttons keep working from wherever you left it.
+A left click on the picture pauses or resumes playback; a drag that pans the
+picture does not.
 
 The checkbox **Allow moving the video** in the picker is SMPlayer's
 `allow_video_movement` itself, on by default here rather than off. With it off,
@@ -830,7 +832,7 @@ Place a JSON file beside the media file, named after its **full filename includi
 | --- | --- |
 | <kbd>M</kbd> | Add a `jo` mark at current position (creates/updates `*.ctrl` beside the file) |
 | <kbd>Shift</kbd>+<kbd>M</kbd> | Add a `gut` mark at current position |
-| <kbd>Shift</kbd>+<kbd>R</kbd> | Toggle `repeat` |
+| <kbd>Shift</kbd>+<kbd>R</kbd> | Toggle `repeat`; an unset `jo` becomes `0` and an unset `gut` becomes the file's end |
 | <kbd>Shift</kbd>+<kbd>Esc</kbd> | Unload / reload the `.ctrl` for the current track |
 
 ## Roadmap

@@ -755,7 +755,7 @@ impl eframe::App for NovaApp {
                 egui::CentralPanel::default()
             };
             panel.show(ui, |ui| {
-                self.video_view(ui, frame);
+                self.video_view(ui, frame, &mut actions);
             });
             // A video needs a fresh frame far more often than the audio clock ticks.
             if self.engine.state() == PlaybackState::Playing {

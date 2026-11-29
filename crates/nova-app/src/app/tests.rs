@@ -153,6 +153,37 @@ fn a_repeating_ctrl_wraps_to_the_first_jo() {
 }
 
 #[test]
+fn shift_r_defaults_cover_the_whole_file_but_keep_existing_marks() {
+    let mut ctrl = Ctrl {
+        jo: Vec::new(),
+        gut: Vec::new(),
+        repeat: false,
+    };
+    ctrl.fill_defaults(Some(300.0));
+    assert_eq!(ctrl.jo, vec![0.0]);
+    assert_eq!(ctrl.gut, vec![300.0]);
+
+    let mut marked = Ctrl {
+        jo: vec![40.0],
+        gut: vec![80.0],
+        repeat: false,
+    };
+    marked.fill_defaults(Some(300.0));
+    assert_eq!(marked.jo, vec![40.0]);
+    assert_eq!(marked.gut, vec![80.0]);
+
+    // An unknown duration still gives a start mark; the end stays unset.
+    let mut unknown = Ctrl {
+        jo: Vec::new(),
+        gut: Vec::new(),
+        repeat: false,
+    };
+    unknown.fill_defaults(None);
+    assert_eq!(unknown.jo, vec![0.0]);
+    assert!(unknown.gut.is_empty());
+}
+
+#[test]
 fn a_ctrl_without_marks_is_no_op() {
     let ctrl = Ctrl {
         jo: Vec::new(),

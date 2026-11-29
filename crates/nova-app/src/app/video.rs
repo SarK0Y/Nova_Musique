@@ -147,7 +147,12 @@ impl NovaApp {
     ///
     /// The sidebar is hidden while this runs, so the surface spans the full
     /// width under the top bar.
-    pub(super) fn video_view(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+    pub(super) fn video_view(
+        &mut self,
+        ui: &mut egui::Ui,
+        frame: &mut eframe::Frame,
+        actions: &mut Vec<Action>,
+    ) {
         let Some(mpv) = self.mpv.clone() else {
             return;
         };
@@ -180,11 +185,20 @@ impl NovaApp {
         // video widget by hand does in SMPlayer. It answers to the checkbox:
         // unchecked, the picture stays where the buttons left it and a drag
         // writes nothing, so there is no way past the block by hand.
-        if allow_video_movement() {
-            let drag = ui.interact(rect, ui.id().with("video-pan"), egui::Sense::drag());
+        let surface = ui.id().with("video-pan");
+        let video = if allow_video_movement() {
+            // Non-focusable: a focused widget would turn Space into a second
+            // click and toggle playback twice alongside the global hotkey.
+            let drag = ui.interact(rect, surface, egui::Sense::CLICK | egui::Sense::DRAG);
             if drag.dragged() {
                 self.pan += drag.drag_delta();
             }
+            drag
+        } else {
+            ui.interact(rect, surface, egui::Sense::CLICK)
+        };
+        if video.clicked_by(egui::PointerButton::Primary) {
+            actions.push(Action::Toggle);
         }
 
         // Render at the on-screen pixel size so the frame is decoded and scaled

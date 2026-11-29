@@ -58,7 +58,13 @@ impl NovaApp {
             self.ctrl_add_gut();
         }
         if r_key && shift {
-            self.ctrl_toggle_repeat();
+            // Read the duration before the mutable ctrl call, which also owns
+            // the media path.
+            let eof = self
+                .engine
+                .duration(&self.library)
+                .map(|duration| duration.as_secs_f64());
+            self.ctrl_toggle_repeat(eof);
         }
         // Shift+F opens/closes the "Jump focus" window.
         let jump = ctx.input(|i| {
