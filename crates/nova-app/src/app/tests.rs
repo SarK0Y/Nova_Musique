@@ -184,6 +184,21 @@ fn shift_r_defaults_cover_the_whole_file_but_keep_existing_marks() {
 }
 
 #[test]
+fn a_gut_at_eof_wraps_when_the_engine_reports_finish_early() {
+    let mut ctrl = Ctrl {
+        jo: Vec::new(),
+        gut: Vec::new(),
+        repeat: true,
+    };
+    ctrl.fill_defaults(Some(300.0));
+
+    // mpv raises EOF before the counter catches up with the duration.
+    assert_eq!(ctrl.jump_target(299.8, false), None);
+    assert_eq!(ctrl.jump_target(299.8, true), Some(0.0));
+    assert_eq!(ctrl.jump_target(300.0, true), Some(0.0));
+}
+
+#[test]
 fn a_ctrl_without_marks_is_no_op() {
     let ctrl = Ctrl {
         jo: Vec::new(),

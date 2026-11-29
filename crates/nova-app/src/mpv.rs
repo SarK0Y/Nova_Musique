@@ -898,7 +898,12 @@ impl Mpv {
 
     pub fn seek(&self, position: Duration) {
         let at = format!("{:.3}", position.as_secs_f64());
-        self.mutate(|state| state.position = position);
+        // A ctrl jump away from EOF must not leave the old end flag for the
+        // engine to act on before mpv's next status poll corrects the position.
+        self.mutate(|state| {
+            state.position = position;
+            state.finished = false;
+        });
         self.command(&["seek", &at, "absolute"]);
     }
 

@@ -69,6 +69,19 @@ impl Ctrl {
         std::fs::write(path, json)
     }
 
+    /// Where a tick should seek to, counting an early EOF report as reaching
+    /// the last `gut` even when the position counter still lags behind it.
+    pub(super) fn jump_target(&self, position: f64, at_end: bool) -> Option<f64> {
+        let from = if at_end {
+            self.gut
+                .last()
+                .map_or(position, |&gut| position.max(gut))
+        } else {
+            position
+        };
+        self.advance(from)
+    }
+
     pub(super) fn next_jo(&self, from: f64) -> Option<f64> {
         self.jo.iter().copied().find(|&mark| mark >= from)
     }
@@ -338,18 +351,18 @@ impl NovaApp {
         };
 
         let position = self.engine.position().as_secs_f64();
+        let last_gut = ctrl.gut.last().copied();
+        // mpv raises its end flag a fraction before the reported position
+        // reaches the duration, so a `gut` at EOF needs the flag as well.
+        let at_end = self.engine.is_finished();
 
-        if !ctrl.repeat {
-            if let Some(&last_gut) = ctrl.gut.last() {
-                if position >= last_gut - 0.25 {
-                    self.engine.pause();
-                    return;
-                }
-            }
+        if !ctrl.repeat && last_gut.is_some_and(|gut| at_end || position >= gut - 0.25) {
+            self.engine.pause();
+            return;
         }
 
         // Use the same advance logic for both the initial jump and repeat.
-        if let Some(target) = ctrl.advance(position) {
+        if let Some(target) = ctrl.jump_target(position, at_end) {
             self.engine.seek(Duration::from_secs_f64(target));
         }
     }

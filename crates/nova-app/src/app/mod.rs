@@ -654,11 +654,13 @@ impl NovaApp {
     }
 
     fn tick_engine(&mut self) {
+        // The ctrl loop must see the end first: once the engine auto-advances,
+        // a `gut` at EOF has lost the track it was meant to wrap.
+        self.tick_ctrl();
         self.engine.tick(&self.library);
         if let Some(error) = self.engine.take_error() {
             self.toast(error);
         }
-        self.tick_ctrl();
     }
 }
 
