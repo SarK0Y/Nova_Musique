@@ -898,12 +898,17 @@ impl Mpv {
 
     pub fn seek(&self, position: Duration) {
         let at = format!("{:.3}", position.as_secs_f64());
-        // A ctrl jump away from EOF must not leave the old end flag for the
-        // engine to act on before mpv's next status poll corrects the position.
+        // `keep-open` pauses the file at EOF. A ctrl jump away from the end
+        // must resume it, while an ordinary seek while paused stays paused.
+        let was_finished = self.read(|state| state.finished);
         self.mutate(|state| {
             state.position = position;
             state.finished = false;
         });
+        if was_finished {
+            self.set_flag("pause", false);
+            self.mutate(|state| state.paused = false);
+        }
         self.command(&["seek", &at, "absolute"]);
     }
 
