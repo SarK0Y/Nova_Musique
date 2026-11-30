@@ -600,6 +600,8 @@ on disk and nothing stays hidden.
 2. **Full screen** — the picture fills the whole display on black. The top bar,
    transport bar, sidebar and info panel are hidden; <kbd>Space</kbd>,
    <kbd>Ctrl</kbd>+<kbd>←</kbd>/<kbd>→</kbd> and <kbd>F</kbd> still work.
+   Holding <kbd>←</kbd>/<kbd>→</kbd> shows an OSD bar with the pending seek
+   time; it disappears when the key is released.
 3. **Maximised window** — the window fills the desktop but keeps its title bar
    and all the bars.
 

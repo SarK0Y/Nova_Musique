@@ -214,9 +214,44 @@ impl NovaApp {
             }
         }
 
+        self.seek_osd(ui.ctx());
+
         // Do this last in the video UI so egui widgets cannot replace the
         // pointer icon selected for full-screen playback.
         self.update_fullscreen_cursor(ui.ctx());
+    }
+
+    /// Full-screen OSD for the ←/→ seek shortcuts. It follows the same
+    /// pending gesture as the transport bar: on key release `hotkey_seek` is
+    /// cleared, so the next frame draws nothing.
+    fn seek_osd(&self, ctx: &egui::Context) {
+        let Some((_, target)) = self.hotkey_seek else {
+            return;
+        };
+        if !self.fullscreen_video() {
+            return;
+        }
+        egui::Area::new(egui::Id::new("fullscreen-seek-osd"))
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -32.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(Color32::from_black_alpha(190))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(12, 6))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("← / →").color(Color32::WHITE).strong());
+                            ui.label(
+                                RichText::new(format!(
+                                    "seek {}",
+                                    format_elapsed(Duration::from_secs_f32(target.max(0.0)))
+                                ))
+                                .color(Color32::WHITE),
+                            );
+                        });
+                    });
+            });
     }
 
     /// Keeps the external video-stream picker in step with mpv.
