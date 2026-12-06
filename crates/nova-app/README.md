@@ -598,10 +598,12 @@ on disk and nothing stays hidden.
 1. **Normal window** — the window as you sized it, with the top bar, transport
    bar and side panels.
 2. **Full screen** — the picture fills the whole display on black. The top bar,
-   transport bar, sidebar and info panel are hidden; <kbd>Space</kbd>,
+   sidebar and info panel are hidden; <kbd>Space</kbd>,
    <kbd>Ctrl</kbd>+<kbd>←</kbd>/<kbd>→</kbd> and <kbd>F</kbd> still work.
-   Holding <kbd>←</kbd>/<kbd>→</kbd> shows an OSD bar with the pending seek
-   time; it disappears when the key is released.
+   Moving the mouse brings up the transport bar at the bottom; after three
+   still seconds it disappears together with the pointer. Holding
+   <kbd>←</kbd>/<kbd>→</kbd> shows an OSD bar with the pending seek time; it
+   disappears when the key is released.
 3. **Maximised window** — the window fills the desktop but keeps its title bar
    and all the bars.
 

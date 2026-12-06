@@ -11,14 +11,40 @@ const CURSOR_HIDE_DELAY: Duration = Duration::from_secs(3);
 static FULLSCREEN_CURSOR_LAST_MOVED: std::sync::Mutex<Option<Instant>> =
     std::sync::Mutex::new(None);
 
+/// The pointer and the full-screen controls share one clock: either pointer
+/// movement or a held button keeps them up, and three still seconds put both
+/// away.
+fn pointer_hidden(active: bool, moved: bool, held: bool, idle: Duration) -> bool {
+    active && !moved && !held && idle >= CURSOR_HIDE_DELAY
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_fullscreen_controls_follow_the_pointer_timer() {
+        // Outside full screen nothing is hidden.
+        assert!(!pointer_hidden(false, false, false, CURSOR_HIDE_DELAY));
+        // Movement or a held button restarts the idle interval.
+        assert!(!pointer_hidden(true, true, false, CURSOR_HIDE_DELAY));
+        assert!(!pointer_hidden(true, false, true, CURSOR_HIDE_DELAY));
+        // Still for less than the delay: still up.
+        assert!(!pointer_hidden(true, false, false, Duration::from_secs(2)));
+        // The deadline hides the pointer and the controls together.
+        assert!(pointer_hidden(true, false, false, CURSOR_HIDE_DELAY));
+    }
+}
+
 /// How the main window is shown while a video plays: the three states that
 /// <kbd>F</kbd> cycles through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WindowMode {
     /// The window as the user sized it, with every bar around the picture.
     Normal,
-    /// Borderless full screen: the picture fills the display and the top bar,
-    /// transport bar and side panels go away.
+    /// Borderless full screen: the picture fills the display and the top bar
+    /// and side panels go away. The transport bar returns while the pointer is
+    /// up and leaves with it.
     Fullscreen,
     /// A maximised window: it fills the desktop but keeps its title bar and
     /// the bars around the picture.
@@ -77,44 +103,44 @@ impl NovaApp {
         self.window_mode == WindowMode::Fullscreen && self.video_showing()
     }
 
-    /// Keep the pointer visible while it moves, then hide it after three idle
-    /// seconds. Schedule a repaint for the deadline so this also works when a
-    /// full-screen video is paused and the UI would otherwise be idle.
-    fn update_fullscreen_cursor(&self, ctx: &egui::Context) {
+    /// Whether the full-screen pointer should be hidden — and with it the
+    /// bottom controls. Moving the pointer, or holding a mouse button, keeps
+    /// both up; after three still seconds they go. A repaint is scheduled for
+    /// the deadline so this also works when a paused video would otherwise
+    /// leave the UI idle.
+    fn fullscreen_pointer_hidden(&self, ctx: &egui::Context) -> bool {
         let active = self.fullscreen_video();
-        let moved = ctx.input(|input| {
-            input
-                .raw
-                .events
-                .iter()
-                .any(|event| matches!(event, egui::Event::PointerMoved(_)))
+        let (moved, held) = ctx.input(|input| {
+            (
+                input
+                    .raw
+                    .events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::PointerMoved(_))),
+                input.pointer.any_down(),
+            )
         });
         let now = Instant::now();
         let mut last_moved = FULLSCREEN_CURSOR_LAST_MOVED
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let hidden = if !active {
+        let last = if !active {
             *last_moved = None;
-            false
-        } else if moved {
+            now
+        } else if moved || held {
             *last_moved = Some(now);
-            false
+            now
         } else {
-            let last = *last_moved.get_or_insert(now);
-            now.duration_since(last) >= CURSOR_HIDE_DELAY
+            *last_moved.get_or_insert(now)
         };
-
-        ctx.set_cursor_icon(if hidden {
-            egui::CursorIcon::None
-        } else {
-            egui::CursorIcon::Default
-        });
+        let hidden = pointer_hidden(active, moved, held, now.duration_since(last));
 
         if active && !hidden {
             let last = last_moved.unwrap_or(now);
             ctx.request_repaint_after(CURSOR_HIDE_DELAY.saturating_sub(now.duration_since(last)));
         }
+        hidden
     }
 
     /// Whether the video surface should take over the content area.
@@ -155,6 +181,15 @@ impl NovaApp {
     ) {
         let Some(mpv) = self.mpv.clone() else {
             return;
+        };
+        // Full screen keeps the transport out of the layout unless the pointer
+        // is up. Drawing it as an `Area` means the picture does not resize as
+        // the bar comes and goes.
+        let pointer_hidden = self.fullscreen_pointer_hidden(ui.ctx());
+        let controls = if self.fullscreen_video() && !pointer_hidden {
+            Some(self.fullscreen_controls(ui.ctx(), actions))
+        } else {
+            None
         };
         let aspect = self.video_aspect();
         let panel = ui.max_rect();
@@ -197,7 +232,14 @@ impl NovaApp {
         } else {
             ui.interact(rect, surface, egui::Sense::CLICK)
         };
-        if video.clicked_by(egui::PointerButton::Primary) {
+        // A click on the bar is a click on a control, not on the picture —
+        // both layers cover the same pixels in full screen.
+        let over_controls = controls.is_some_and(|rect| {
+            ui.ctx()
+                .input(|input| input.pointer.interact_pos())
+                .is_some_and(|pos| rect.contains(pos))
+        });
+        if video.clicked_by(egui::PointerButton::Primary) && !over_controls {
             actions.push(Action::Toggle);
         }
 
@@ -214,17 +256,50 @@ impl NovaApp {
             }
         }
 
-        self.seek_osd(ui.ctx());
+        self.seek_osd(
+            ui.ctx(),
+            controls.map_or(-32.0, |rect| -rect.height() - 12.0),
+        );
 
         // Do this last in the video UI so egui widgets cannot replace the
-        // pointer icon selected for full-screen playback.
-        self.update_fullscreen_cursor(ui.ctx());
+        // pointer icon selected for full-screen playback. The same hidden
+        // flag removes the bottom controls, so they leave with the pointer.
+        ui.ctx().set_cursor_icon(if pointer_hidden {
+            egui::CursorIcon::None
+        } else {
+            egui::CursorIcon::Default
+        });
+    }
+
+    /// Bottom transport over the full-screen picture, shown only while the
+    /// pointer is up. Returns its rect so the picture does not treat a click
+    /// on a control as a pause click too.
+    fn fullscreen_controls(
+        &mut self,
+        ctx: &egui::Context,
+        actions: &mut Vec<Action>,
+    ) -> egui::Rect {
+        const SIDE_MARGIN: f32 = 12.0;
+        let width = (ctx.content_rect().width() - 2.0 * SIDE_MARGIN).max(1.0);
+        egui::Area::new(egui::Id::new("fullscreen-controls"))
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                egui::Frame::new()
+                    .fill(Color32::from_black_alpha(230))
+                    .inner_margin(egui::Margin::symmetric(SIDE_MARGIN as i8, 4))
+                    .show(ui, |ui| {
+                        self.player_bar(ui, actions);
+                    });
+            })
+            .response
+            .rect
     }
 
     /// Full-screen OSD for the ←/→ seek shortcuts. It follows the same
     /// pending gesture as the transport bar: on key release `hotkey_seek` is
     /// cleared, so the next frame draws nothing.
-    fn seek_osd(&self, ctx: &egui::Context) {
+    fn seek_osd(&self, ctx: &egui::Context, offset: f32) {
         let Some((_, target)) = self.hotkey_seek else {
             return;
         };
@@ -232,7 +307,8 @@ impl NovaApp {
             return;
         }
         egui::Area::new(egui::Id::new("fullscreen-seek-osd"))
-            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -32.0))
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, offset))
+            .order(egui::Order::Foreground)
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::new()

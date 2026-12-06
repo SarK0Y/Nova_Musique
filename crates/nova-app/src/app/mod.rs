@@ -723,6 +723,22 @@ impl eframe::App for NovaApp {
                 ui.add_space(4.0);
             });
         }
+
+        // Before the side panels, so the player bar spans the whole window
+        // and the sidebar/info panel stop above it — the rail gets their width.
+        if !bare {
+            // No side margin: the seek rail runs to the window edges. The
+            // rest of the bar pads itself.
+            let frame = egui::Frame::side_top_panel(ui.style())
+                .inner_margin(egui::Margin::symmetric(0, 2));
+            egui::Panel::bottom("player")
+                .exact_size(118.0)
+                .frame(frame)
+                .show(ui, |ui| {
+                    self.player_bar(ui, &mut actions);
+                });
+        }
+
         if !showing_video {
             egui::Panel::left("nav")
                 .resizable(false)
@@ -738,14 +754,6 @@ impl eframe::App for NovaApp {
                 .default_size(300.0)
                 .show(ui, |ui| {
                     self.track_info_panel(ui);
-                });
-        }
-
-        if !bare {
-            egui::Panel::bottom("player")
-                .exact_size(104.0)
-                .show(ui, |ui| {
-                    self.player_bar(ui, &mut actions);
                 });
         }
 

@@ -218,8 +218,24 @@ impl NovaApp {
         let position = self.engine.position();
         let total = self.engine.duration(&self.library);
 
+        let seconds_total = total.map(|d| d.as_secs_f32()).unwrap_or(0.0).max(0.001);
+        let playback = position.as_secs_f32().min(seconds_total);
+        // While the ←/→ hotkey gesture is active, show its pending target
+        // immediately. Playback itself stays at `playback` until input.rs
+        // commits one seek on key release.
+        let displayed_position = self
+            .hotkey_seek
+            .map(|(_, target)| target)
+            .unwrap_or(playback)
+            .clamp(0.0, seconds_total);
+        let before = self
+            .seek_drag
+            .map(|(_, current)| current)
+            .unwrap_or(displayed_position);
+
         ui.add_space(6.0);
         ui.horizontal(|ui| {
+            ui.add_space(8.0);
             cover_thumb(ui, track.and_then(|t| self.covers.get(t.id)), 72.0);
 
             ui.vertical(|ui| {
@@ -280,55 +296,21 @@ impl NovaApp {
                     }
                 });
 
-                let seconds_total = total.map(|d| d.as_secs_f32()).unwrap_or(0.0).max(0.001);
-                let playback = position.as_secs_f32().min(seconds_total);
-
-                // While the ←/→ hotkey gesture is active, show its pending
-                // target immediately. Playback itself stays at `playback`
-                // until input.rs commits one seek on key release.
-                let displayed_position = self
-                    .hotkey_seek
-                    .map(|(_, target)| target)
-                    .unwrap_or(playback)
-                    .clamp(0.0, seconds_total);
-
-                ui.horizontal(|ui| {
-                    let before = self
-                        .seek_drag
-                        .map(|(_, current)| current)
-                        .unwrap_or(displayed_position);
-                    ui.label(
-                        RichText::new(format_clock(Duration::from_secs_f32(before)))
-                            .size(12.0)
-                            .weak(),
-                    );
-
-                    let mut seconds_position = before;
-                    let slider = egui::Slider::new(&mut seconds_position, 0.0..=seconds_total)
-                        .show_value(false);
-                    let response = ui.add_sized([ui.available_width() - 52.0, 18.0], slider);
-                    let grabbed = response.drag_started() || response.dragged();
-                    let (drag, seek_to) = seek_drag(
-                        self.seek_drag,
-                        before,
-                        seconds_position,
-                        grabbed,
-                        response.changed(),
-                        response.drag_stopped(),
-                    );
-                    self.seek_drag = drag;
-                    if let Some(seconds) = seek_to {
-                        actions.push(Action::Seek(seconds));
-                    }
-                    ui.label(
-                        RichText::new(format_clock(total.unwrap_or_default()))
-                            .size(12.0)
-                            .weak(),
-                    );
-                });
+                // Kept above the track so the seek bar itself can use the
+                // whole width of the player.
+                ui.label(
+                    RichText::new(format!(
+                        "{} / {}",
+                        format_clock(Duration::from_secs_f32(before)),
+                        format_clock(total.unwrap_or_default())
+                    ))
+                    .size(12.0)
+                    .weak(),
+                );
             });
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(8.0);
                 let mut volume = self.engine.volume();
                 if ui
                     .add_sized(
@@ -339,8 +321,51 @@ impl NovaApp {
                 {
                     actions.push(Action::SetVolume(volume));
                 }
+                ui.label(RichText::new(format!("{:.0}%", volume * 100.0)).weak());
                 ui.label(RichText::new("🔈").weak());
             });
+        });
+
+        // The seek row sits under the cover, title and controls, so the bar
+        // spans the whole player width instead of the middle column.
+        ui.horizontal(|ui| {
+            // SMPlayer's toolbar slider (H2O theme): 24 px tall, 12 px
+            // groove, ~5 px handle.
+            const HANDLE_ASPECT: f32 = 0.26;
+            ui.spacing_mut().slider_rail_height = 12.0;
+            let mut seconds_position = before;
+            let slider = egui::Slider::new(&mut seconds_position, 0.0..=seconds_total)
+                .show_value(false)
+                .handle_shape(egui::style::HandleShape::Rect {
+                    aspect_ratio: HANDLE_ASPECT,
+                });
+           // let mut response = ui.add_sized([ui.available_width(), 24.0], slider);
+            let mut response = ui.add_sized([500.0, 24.0], slider);
+            // Like SMPlayer's TimeSlider: show the time under the cursor
+            // before the click commits. The handle keeps its centre off the
+            // rail ends, so map through the same inset the slider uses.
+            if let Some(pos) = response.hover_pos() {
+                let inset = response.rect.height() / 2.5 * HANDLE_ASPECT;
+                let travel = (response.rect.width() - 2.0 * inset).max(1.0);
+                let fraction = ((pos.x - response.rect.left() - inset) / travel).clamp(0.0, 1.0);
+                response = response
+                    .on_hover_text_at_pointer(format_clock(Duration::from_secs_f32(
+                        fraction * seconds_total,
+                    )));
+            }
+            let grabbed = response.drag_started() || response.dragged();
+            let (drag, seek_to) = seek_drag(
+                self.seek_drag,
+                before,
+                seconds_position,
+                grabbed,
+                response.changed(),
+                response.drag_stopped(),
+            );
+            self.seek_drag = drag;
+            if let Some(seconds) = seek_to {
+                actions.push(Action::Seek(seconds));
+            }
         });
         ui.add_space(6.0);
     }
