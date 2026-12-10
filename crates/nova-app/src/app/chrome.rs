@@ -327,46 +327,61 @@ impl NovaApp {
         });
 
         // The seek row sits under the cover, title and controls, so the bar
-        // spans the whole player width instead of the middle column.
-        ui.horizontal(|ui| {
-            // SMPlayer's toolbar slider (H2O theme): 24 px tall, 12 px
-            // groove, ~5 px handle.
-            const HANDLE_ASPECT: f32 = 0.26;
-            ui.spacing_mut().slider_rail_height = 12.0;
-            let mut seconds_position = before;
-            let slider = egui::Slider::new(&mut seconds_position, 0.0..=seconds_total)
-                .show_value(false)
-                .handle_shape(egui::style::HandleShape::Rect {
-                    aspect_ratio: HANDLE_ASPECT,
-                });
-           // let mut response = ui.add_sized([ui.available_width(), 24.0], slider);
-            let mut response = ui.add_sized([500.0, 24.0], slider);
-            // Like SMPlayer's TimeSlider: show the time under the cursor
-            // before the click commits. The handle keeps its centre off the
-            // rail ends, so map through the same inset the slider uses.
-            if let Some(pos) = response.hover_pos() {
-                let inset = response.rect.height() / 2.5 * HANDLE_ASPECT;
-                let travel = (response.rect.width() - 2.0 * inset).max(1.0);
-                let fraction = ((pos.x - response.rect.left() - inset) / travel).clamp(0.0, 1.0);
-                response = response
-                    .on_hover_text_at_pointer(format_clock(Duration::from_secs_f32(
-                        fraction * seconds_total,
-                    )));
-            }
-            let grabbed = response.drag_started() || response.dragged();
-            let (drag, seek_to) = seek_drag(
-                self.seek_drag,
-                before,
-                seconds_position,
-                grabbed,
-                response.changed(),
-                response.drag_stopped(),
-            );
-            self.seek_drag = drag;
-            if let Some(seconds) = seek_to {
-                actions.push(Action::Seek(seconds));
-            }
-        });
+        // spans the whole player width instead of the middle column. It gets
+        // a taller parent row than the bar needs, so the controls are not
+        // crammed against the window edge.
+        let width = ui.available_width();
+        ui.allocate_ui_with_layout(
+            egui::vec2(width, 40.0),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                // SMPlayer's toolbar slider (H2O theme): 24 px tall, 12 px
+                // groove, ~5 px handle.
+                const HANDLE_ASPECT: f32 = 0.26;
+                ui.spacing_mut().slider_rail_height = 12.0;
+                let mut seconds_position = before;
+                let slider = egui::Slider::new(&mut seconds_position, 0.0..=seconds_total)
+                    .show_value(false)
+                    .handle_shape(egui::style::HandleShape::Rect {
+                        aspect_ratio: HANDLE_ASPECT,
+                    });
+                    let row_width = ui.available_width();
+                    let seek_width = row_width * 0.97;
+                    ui.add_space(row_width * 0.03 / 2.0);
+                    ui.spacing_mut().slider_width = seek_width;
+                    //log::info!("seek_width = {seek_width}");
+                    //ui.label(format!("width: {seek_width:.0}"));
+               // let seek_width = ui.available_width().max(500.0);
+                let mut response = ui.add_sized([seek_width, 24.0], slider);
+                //let mut response = ui.add_sized([ui.available_width(), 24.0], slider);
+                // Like SMPlayer's TimeSlider: show the time under the cursor
+                // before the click commits. The handle keeps its centre off the
+                // rail ends, so map through the same inset the slider uses.
+                if let Some(pos) = response.hover_pos() {
+                    let inset = response.rect.height() / 2.5 * HANDLE_ASPECT;
+                    let travel = (response.rect.width() - 2.0 * inset).max(1.0);
+                    let fraction =
+                        ((pos.x - response.rect.left() - inset) / travel).clamp(0.0, 1.0);
+                    response = response
+                        .on_hover_text_at_pointer(format_clock(Duration::from_secs_f32(
+                            fraction * seconds_total,
+                        )));
+                }
+                let grabbed = response.drag_started() || response.dragged();
+                let (drag, seek_to) = seek_drag(
+                    self.seek_drag,
+                    before,
+                    seconds_position,
+                    grabbed,
+                    response.changed(),
+                    response.drag_stopped(),
+                );
+                self.seek_drag = drag;
+                if let Some(seconds) = seek_to {
+                    actions.push(Action::Seek(seconds));
+                }
+            },
+        );
         ui.add_space(6.0);
     }
 }

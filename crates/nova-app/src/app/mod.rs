@@ -732,7 +732,7 @@ impl eframe::App for NovaApp {
             let frame = egui::Frame::side_top_panel(ui.style())
                 .inner_margin(egui::Margin::symmetric(0, 2));
             egui::Panel::bottom("player")
-                .exact_size(118.0)
+                .exact_size(134.0)
                 .frame(frame)
                 .show(ui, |ui| {
                     self.player_bar(ui, &mut actions);
