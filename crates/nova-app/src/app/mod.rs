@@ -563,12 +563,16 @@ impl NovaApp {
 
         // A file was requested on the command line: its album when the
         // library knows it, the file alone — imported like a drop — when not.
-        // Either way the Folder setting is left as configured.
+        // Either way the Folder setting is left as configured. A command-line
+        // file opens the Queue; without one the view stays on Songs.
         if let Some(path) = self.pending_play.take() {
             if self.play_path(&path) {
-                self.view = View::Songs;
+                self.view = View::Queue;
             } else {
                 self.play_files(vec![path]);
+                if !self.engine.queue().is_empty() {
+                    self.view = View::Queue;
+                }
             }
         }
 
